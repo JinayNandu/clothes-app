@@ -1,0 +1,72 @@
+# Shop check (29 November 2026).
+#
+# Four times a day, from GitHub's servers, the live shop is opened the way a
+# visitor's browser opens it: the page, its config.js, and two questions to
+# the shop's database -- the catalogue and the ratings. If any of it fails,
+# the run fails and GitHub emails the account that owns the repository.
+#
+# It also keeps the database awake. Supabase pauses a free project after a
+# week without "sufficient user database activity" -- "typically a few user
+# requests to the database each day over the previous week is enough", its
+# docs say -- and a paused project stays down until somebody opens it in the
+# Supabase dashboard and clicks Resume project. Four checks a day are those
+# few requests, with room for GitHub starting a scheduled run late or
+# skipping one, which it does when busy.
+#
+# ⚠️ GitHub switches a public repository's schedules off after 60 days with
+# no activity in it. This workflow makes NO commits to prevent that: the
+# best-known tool that did had its repository disabled by GitHub for a
+# terms-of-service violation. Ordinary commits keep it running; switched off,
+# the Actions tab says so, with a button to turn it back on.
+#
+# No secret is used or needed: the project URL and the publishable key come
+# from the live app/config.js, exactly what every visitor's browser reads.
+# No third-party action runs here, and the job is given no permissions.
+name: Shop check
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'      # 00:17, 06:17, 12:17 and 18:17 UTC
+  workflow_dispatch:             # "Run workflow" in the Actions tab
+  push:                          # once when this file changes, to prove it
+    branches: [main]
+    paths: ['.github/workflows/shop-check.yml']
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open the shop, and ask its database what a visitor asks
+        env:
+          SITE: https://jinaynandu.github.io/clothes-app
+        run: |
+          fail() { echo "::error::$1"; echo "### ❌ $1" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+
+          # 1. The page itself, from GitHub Pages.
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$SITE/" || true)
+          [ "$code" = 200 ] || fail "The shop's page answered HTTP $code."
+
+          # 2. Where the database is, and its public key, as the browser reads them.
+          cfg=$(curl -sf --max-time 30 "$SITE/app/config.js") || fail "Could not read app/config.js from the live site."
+          url=$(printf '%s\n' "$cfg" | sed -n "s/^ *url: '\(https:[^']*\)'.*/\1/p" | head -n 1)
+          key=$(printf '%s\n' "$cfg" | sed -n "s/^ *key: '\(sb_publishable_[^']*\)'.*/\1/p" | head -n 1)
+          [ -n "$url" ] && [ -n "$key" ] || fail "app/config.js no longer names the database (url and key)."
+
+          # 3. Two questions to the database: the catalogue, then the ratings.
+          ask() {
+            curl -s --max-time 30 -o body.json -w '%{http_code}' -X POST "$url/rest/v1/rpc/$1" \
+                 -H "apikey: $key" -H 'Content-Type: application/json' -d '{}' || true
+          }
+          code=$(ask catalogue)
+          [ "$code" = 200 ] || fail "The database answered HTTP $code: $(head -c 300 body.json 2>/dev/null). If Supabase has paused it, open the project in the Supabase dashboard and click Resume project."
+          n=$(jq 'if type == "array" then length else -1 end' body.json 2>/dev/null || echo -1)
+          [ "$n" -ge 1 ] 2>/dev/null || fail "The catalogue came back empty or unreadable: $(head -c 300 body.json 2>/dev/null)"
+          kinds=$(jq -r 'group_by(.status) | map("\(length) \(.[0].status // "unmarked")") | join(", ")' body.json 2>/dev/null || echo "?")
+          code=$(ask rating_summary)
+          [ "$code" = 200 ] || fail "The ratings answered HTTP $code: $(head -c 300 body.json 2>/dev/null)"
+
+          echo "The shop is up: $n products ($kinds)."
+          echo "### ✅ The shop is up: $n products ($kinds)" >> "$GITHUB_STEP_SUMMARY"

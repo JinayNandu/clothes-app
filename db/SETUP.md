@@ -430,8 +430,19 @@ delete from staff;            -- every phone, then set a new code (step 3)
 ## What it costs
 
 Nothing on the free plan. ⚠️ **A free project pauses after a week with
-no activity** and must be restored by hand from the dashboard: a quiet
-fortnight of testing will hit it, a shop taking orders daily will not.
+too little database activity** — Supabase emails a warning about a week
+before, and again when it pauses — and stays down until somebody opens it
+in the dashboard and clicks **Resume project** (possible for a year).
+
+Since 29 November 2026 the repository's **Shop check**
+([`.github/workflows/shop-check.yml`](https://github.com/JinayNandu/clothes-app/blob/main/.github/workflows/shop-check.yml))
+opens the live shop four times a day from GitHub's servers and asks the
+database for the catalogue and the ratings — the few requests a day that
+keep it awake. If a check fails, GitHub emails you; its
+[Actions tab](https://github.com/JinayNandu/clothes-app/actions/workflows/shop-check.yml)
+shows every check, and **Run workflow** runs one now. GitHub turns a public
+repository's schedules off after 60 days with no commit; if that ever
+happens, the same page says so and has a button to turn it back on.
 
 ## What is still true afterwards
 

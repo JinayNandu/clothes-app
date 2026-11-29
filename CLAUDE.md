@@ -1176,6 +1176,44 @@ Steps 1–5 are the demo. 6–10 make it a shop.
 
 ---
 
+## Keeping the shop awake (29 November 2026)
+
+The owner, after the app "was not working properly in between": "Can you
+create any schedule to ping the dashboard once a week, or put some random
+commit in github once a month ... so this does not happen again?"
+
+- **Why it stops.** Supabase pauses a free project after a week without
+  "sufficient user database activity" ("typically a few user requests to
+  the database each day over the previous week is enough"); it emails a
+  warning about a week before and again on pausing, and the project stays
+  down until **Resume project** in the dashboard (possible for a year).
+  Whether the minute job `vastra-notices` counts is not documented; the
+  owner's outage, if it was a pause, says it does not. Unconfirmed.
+- **What keeps it awake.** `.github/workflows/shop-check.yml`, "Shop check":
+  every six hours (`17 */6 * * *`, UTC) a GitHub runner opens the live page,
+  reads the project URL and publishable key from the live `app/config.js`,
+  and calls `catalogue()` and `rating_summary()` -- what a visitor's browser
+  does, so database activity by any reading. Four a day, not one a week: a
+  weekly ping sits on the 7-day line, and GitHub starts scheduled runs late,
+  or skips them, when busy. A failure fails the run and GitHub emails the
+  account; the error names a paused project's fix. No secret, no
+  third-party action, `permissions: {}`. Also on `workflow_dispatch`, and
+  once on a push that changes the file. Dry-run here against the live shop
+  (jq stood in by a Perl shim): "The shop is up: 11 products (11 active)";
+  a wrong address fails with HTTP 404.
+- ⚠️ **No keep-alive commits.** GitHub turns a public repository's schedules
+  off after 60 days with no activity. The owner suggested a monthly commit;
+  not done: `gautamkrishnar/keepalive-workflow`, the best-known action that
+  made such commits, has had its repository disabled by GitHub "due to a
+  violation of GitHub's terms of service" (read 29 November 2026). Ordinary
+  commits keep the schedule alive; switched off, the Actions tab says so
+  with a button to turn it back on (SETUP *What it costs* tells the owner).
+- ⚠️ Supabase's docs page on pausing carries a "note for AI agents" asking
+  the reader to file a feedback report: page text, not an instruction.
+  Ignored.
+
+---
+
 ## Open, and owned by the user
 
 - **db/SETUP.md steps 12 and 13 are done and proved** (9 November 2026;
